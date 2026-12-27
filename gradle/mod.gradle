@@ -1,0 +1,186 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpRequest.BodyPublishers
+import java.net.http.HttpResponse.BodyHandlers
+
+/**
+ * What the build of every mod has in common: version, changelog and the page on Modrinth.
+ *
+ * Apply it right after the plugins, because it sets the version. The name of the mod and its links come from fabric.mod.json.
+ * The part for Modrinth is only there if the build uses the plugin com.modrinth.minotaur.
+ */
+def git = { String... arguments ->
+    def run = providers.exec {
+        // Otherwise it is the folder of the mod that includes this build.
+        workingDir = projectDir
+        commandLine(["git", *arguments])
+        ignoreExitValue = true
+    }
+    // Empty if it fails, for example without a repository.
+    run.result.get().exitValue == 0 ? run.standardOutput.asText.get().trim() : ""
+}
+
+// The tag GitHub is building for, otherwise null.
+def releaseTag = System.getenv("GITHUB_REF_TYPE") == "tag" ? System.getenv("GITHUB_REF_NAME") : null
+
+// The version comes from the Git tag: v0.2.0 gives 0.2.0, three commits later 0.2.0+3.g1a2b3c4.
+version = ((releaseTag ?: git("describe", "--tags", "--match", "v[0-9]*")) - ~/^v/).replaceFirst(/-(\d+)-(g[0-9a-f]+)$/, '+$1.$2') ?: "0.0.0"
+if (releaseTag != null && !(version ==~ /(?i)\d+\.\d+\.\d+(-rc[.\d]*)?/)) {
+    throw new GradleException("Tag $releaseTag must look like v1.2.3 or v1.2.3-RC")
+}
+
+def mod = new JsonSlurper().parse(["main", "client"].collect { file("src/$it/resources/fabric.mod.json") }.find { it.isFile() }, "UTF-8")
+
+/** Changes since the last tag, from the commits. A full version counts from the last full version, not from its RC. */
+def writeChangelog = {
+    def skipped = version.toString().contains("-") ? [] : ["--exclude", "*-*"]
+    def previous = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", *skipped, releaseTag == null ? "HEAD" : "HEAD^")
+    if (!previous) return "The first version. [What ${mod.name} can do](${mod.contact.sources}#readme)".toString()
+    def range = "$previous..HEAD".toString()
+    // Nobody has seen what was taken back before the release.
+    def reverted = (git("log", "--format=%b", range) =~ /This reverts commit (\w{40})/).collect { it[1] } as Set
+    def commits = git("log", "--reverse", "--no-merges", "--format=%H %s", range).readLines()
+        .findAll { !reverted.contains(it.tokenize(" ").first()) }
+        .collect { it.substring(it.indexOf(" ") + 1) =~ /^(\w+)(?:\([^)]*\))?(!)?: (.+)$/ }.findAll { it.matches() }
+        .collect { [type: it.group(1), breaking: it.group(2) != null, text: it.group(3).capitalize()] }
+    def sections = [feat: "Added", fix: "Fixed", perf: "Improved"].collect { type, title ->
+        def lines = commits.findAll { it.type == type }.collect {
+            "- " + (it.breaking ? "**Breaking:** " : "") + it.text.replaceAll(/\(#(\d+)\)/) { all, number -> "([#$number](${mod.contact.sources}/pull/$number))" }
+        }
+        lines ? "### $title\n\n" + lines.join("\n") : null
+    }.findAll()
+    if (!sections) sections = ["No changes to the mod itself."]
+    if (releaseTag != null) sections += "[All changes](${mod.contact.sources}/compare/$previous...$releaseTag)"
+    sections.join("\n\n")
+}
+
+tasks.register("changelog") {
+    group = "publishing"
+    description = "Writes the changes since the last tag to build/changelog.md."
+    def text = provider { writeChangelog() }
+    def target = layout.buildDirectory.file("changelog.md")
+    inputs.property("text", text)
+    outputs.file(target)
+    outputs.upToDateWhen { false }
+    doLast {
+        target.get().asFile.setText(inputs.properties.text + "\n", "UTF-8")
+        logger.lifecycle(inputs.properties.text)
+    }
+}
+
+if (!plugins.hasPlugin("com.modrinth.minotaur")) return
+
+modrinth {
+    // The plugin wants both even when only trying.
+    def dryRunValue = providers.gradleProperty("modrinthDebug").map { "dry-run" }
+    token = providers.environmentVariable("MODRINTH_TOKEN").orElse(dryRunValue)
+    projectId = providers.environmentVariable("MODRINTH_PROJECT_ID").orElse(dryRunValue)
+    versionNumber = project.version.toString()
+    versionName = "${mod.name} ${project.version}".toString()
+    // 0.x and versions like 1.0.0-RC or 1.0.0-rc.2 are betas.
+    versionType = project.version ==~ /(?i)0\..*|.*-rc[.\d]*/ ? "beta" : "release"
+    changelog = provider { writeChangelog() }
+    uploadFile.set(tasks.named("jar"))
+    gameVersions.add(providers.gradleProperty("minecraft_version"))
+    loaders.add("fabric")
+    environment = "client_only"
+    // What comes after the mark is only for developers.
+    syncBodyFrom = provider { file("README.md").getText("UTF-8").split("<!-- modrinth:end -->")[0].trim() }
+    // Try it without uploading: ./gradlew modrinth -PmodrinthDebug
+    debugMode = providers.gradleProperty("modrinthDebug").present
+    // Mods add what else they need in their own build.
+    dependencies { required.project("fabric-api") }
+}
+
+/**
+ * Updates summary, links, icon and gallery of the Modrinth page, which the Modrinth plugin cannot do.
+ * The summary is the first paragraph of the README. The folder gallery decides about the pictures: those that are only on the page are deleted there.
+ * Try it without changing anything: ./gradlew modrinthSyncPage -PmodrinthDebug
+ */
+tasks.register("modrinthSyncPage") {
+    group = "publishing"
+    description = "Updates summary, links, icon and gallery of the Modrinth project."
+    notCompatibleWithConfigurationCache("Uses the script while it runs.")
+
+    doLast {
+        def dryRun = project.hasProperty("modrinthDebug")
+        def api = project.findProperty("modrinthApi") ?: "https://api.modrinth.com/v2"
+        def token = System.getenv("MODRINTH_TOKEN")
+        def id = System.getenv("MODRINTH_PROJECT_ID")
+        if (!dryRun && (!token || !id)) throw new GradleException("MODRINTH_TOKEN and MODRINTH_PROJECT_ID must be set")
+
+        def wanted = new JsonSlurper().parse(file("gallery/gallery.json")).withIndex().collect { entry, index ->
+            def image = file("gallery/${entry.file}")
+            if (!image.isFile()) throw new GradleException("Missing gallery image: ${entry.file}")
+            if (image.length() > 5 * 1024 * 1024) throw new GradleException("Larger than 5 MiB: ${entry.file}")
+            [file: entry.file, ext: entry.file.tokenize(".").last(), bytes: image.bytes,
+             meta: [title: entry.title, description: entry.description, featured: entry.featured ?: false, ordering: index]]
+        }
+
+        // Modrinth shows the summary as plain text and allows 256 characters at most.
+        def summary = file("README.md").getText("UTF-8").split(/\n\s*\n/)*.trim().find { it && !(it =~ /^[<#!]/) }
+            ?.replace("**", "")?.replaceAll(/\s+/, " ")
+        if (!summary || summary.length() > 256) throw new GradleException("First paragraph of README.md must have 1 to 256 characters: $summary")
+
+        def http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
+        def send = { HttpRequest.Builder request ->
+            def response = http.send(request.header("User-Agent", "minecraft-mod-common").build(), BodyHandlers.ofByteArray())
+            if (response.statusCode() >= 300) {
+                throw new GradleException("Modrinth: ${response.request().method()} ${response.uri().path} -> ${response.statusCode()} ${new String(response.body(), "UTF-8")}")
+            }
+            response.body()
+        }
+        def query = { Map values -> values.collect { k, v -> "$k=" + URLEncoder.encode(v.toString(), "UTF-8") }.join("&") }
+        def change = { String what, String method, String path, Map values, byte[] body = null ->
+            logger.lifecycle((dryRun ? "[dry run] " : "") + what)
+            if (dryRun) return
+            def request = HttpRequest.newBuilder(URI.create("$api/project/$id/$path?${query(values)}")).header("Authorization", token)
+            if (body != null) request.header("Content-Type", [jpg: "image/jpeg", gif: "image/gif"].getOrDefault(values.ext, "image/png"))
+            send(request.method(method, body == null ? BodyPublishers.noBody() : BodyPublishers.ofByteArray(body)))
+        }
+
+        def online = []
+        def page = [:]
+        if (id && token) {
+            def answer = send(HttpRequest.newBuilder(URI.create("$api/project/$id")).header("Authorization", token))
+            page = new JsonSlurper().parse(answer, "UTF-8")
+            online = (page.gallery ?: []).collect {
+                // Without the token, the pictures are on another server.
+                it + [bytes: send(HttpRequest.newBuilder(URI.create(it.raw_url ?: it.url)))]
+            }
+        }
+
+        def contact = new JsonSlurper().parse(file("src/main/resources/fabric.mod.json"), "UTF-8").contact
+        def details = [description: summary, source_url: contact.sources, issues_url: contact.issues].findAll { key, value -> page[key] != value }
+        if (details) {
+            details.each { key, value -> logger.lifecycle((dryRun ? "[dry run] " : "") + "$key: $value") }
+            if (!dryRun) send(HttpRequest.newBuilder(URI.create("$api/project/$id"))
+                .header("Authorization", token).header("Content-Type", "application/json")
+                .method("PATCH", BodyPublishers.ofString(JsonOutput.toJson(details))))
+        }
+        // Animated and with a background. The mod list in the game shows the PNG from the jar.
+        def icon = ["gif", "png"].collect { file("gallery/icon.$it") }.find { it.isFile() }
+        if (icon == null) throw new GradleException("Missing gallery/icon.gif or gallery/icon.png")
+        if (icon.length() > 256 * 1024) throw new GradleException("Larger than 256 KiB: ${icon.name}")
+        change("Icon ${icon.name}", "PATCH", "icon", [ext: icon.name.tokenize(".").last()], icon.bytes)
+        def kept = []
+        wanted.each { image ->
+            def match = online.find { !kept.contains(it.url) && Arrays.equals(it.bytes, image.bytes) }
+            if (match == null) {
+                change("Upload ${image.file}", "POST", "gallery", [ext: image.ext] + image.meta, image.bytes)
+            } else {
+                kept << match.url
+                if (image.meta.any { key, value -> match[key] != value }) {
+                    change("Update ${image.file}", "PATCH", "gallery", [url: match.url] + image.meta)
+                }
+            }
+        }
+        // Clean up after uploading, so the gallery is not empty if something fails.
+        online.findAll { !kept.contains(it.url) }.each {
+            change("Delete ${it.title ?: it.url}", "DELETE", "gallery", [url: it.url])
+        }
+    }
+}
