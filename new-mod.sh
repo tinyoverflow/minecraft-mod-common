@@ -15,7 +15,7 @@ find . -type f | while IFS= read -r file; do
   mkdir -p "$(dirname "$to")"
   case $file in
     *.jar|./COPYING*|./gradlew*|./flake.lock) cp "$file" "$to" ;;
-    *) sed "s/MOD_ID/\x01/g; s/UPPER/${name^^}/g; s/NAME/$name/g; s/\bID\b/$id/g; s|DESCRIPTION|$escaped|g; s/\x01/ID/g" "$file" > "$to" ;;
+    *) sed "s/MOD_ID/\x01/g; s/REF_NAME/\x02/g; s/UPPER/${name^^}/g; s/NAME/$name/g; s/\bID\b/$id/g; s|DESCRIPTION|$escaped|g; s/\x01/ID/g; s/\x02/REF_NAME/g" "$file" > "$to" ;;
   esac
   if [ -x "$file" ]; then chmod +x "$to"; fi
 done
