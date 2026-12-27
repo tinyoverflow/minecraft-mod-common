@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "ID",
+  "version": "${version}",
+  "name": "NAME",
+  "description": "DESCRIPTION",
+  "authors": ["tinyoverflow"],
+  "contact": {
+    "sources": "https://github.com/tinyoverflow/minecraft-mod-ID",
+    "issues": "https://github.com/tinyoverflow/minecraft-mod-ID/issues"
+  },
+  "license": "LGPL-3.0-only",
+  "icon": "assets/ID/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["me.tinyoverflow.ID.NAME"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "bookbinder": ">=${bookbinder}"
+  }
+}

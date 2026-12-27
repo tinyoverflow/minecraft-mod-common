@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "ID-gametest",
+  "version": "1.0.0",
+  "name": "NAME GameTest",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["me.tinyoverflow.ID.gametest.StartGameTest"]
+  },
+  "depends": { "ID": "*" }
+}
