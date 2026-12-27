@@ -1,0 +1,105 @@
+# Builds a mod, and releases it on GitHub and Modrinth when a tag such as v0.2.0 or v1.0.0-RC is pushed.
+# Mods call it from their own workflow, see template/.github/workflows/build.yml.
+name: Mod
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: The id of the mod
+        type: string
+        required: true
+      tasks:
+        description: The Gradle tasks that build and check it
+        type: string
+        default: build
+      modrinth-project:
+        description: The project on Modrinth, empty to release only on GitHub
+        type: string
+        default: ""
+    secrets:
+      MODRINTH_TOKEN:
+        description: Needs "Create versions" and "Write projects"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Version and changelog come from the tags and commits.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - name: Build Bookbinder
+        if: hashFiles('tools/bookbinder.sh') != ''
+        run: tools/bookbinder.sh
+
+      - name: Build
+        run: |
+          # shellcheck disable=SC2086 # several tasks
+          ./gradlew $TASKS
+        env:
+          TASKS: ${{ inputs.tasks }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.name }}
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      - name: Build Bookbinder
+        if: hashFiles('tools/bookbinder.sh') != ''
+        run: tools/bookbinder.sh
+
+      - name: Build
+        run: ./gradlew build changelog
+
+      # Can run again after a failure, the release may exist already.
+      - name: Create GitHub release
+        run: |
+          rm -f build/libs/*-sources.jar
+          prerelease=false
+          case "$GITHUB_REF_NAME" in v0.*|*-*) prerelease=true ;; esac
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file build/changelog.md --prerelease=$prerelease
+          gh release upload "$GITHUB_REF_NAME" build/libs/*.jar --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Publish to Modrinth
+        if: inputs.modrinth-project != ''
+        run: ./gradlew modrinth modrinthSyncBody modrinthSyncPage --no-configuration-cache
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ inputs.modrinth-project }}

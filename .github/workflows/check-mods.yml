@@ -1,0 +1,48 @@
+# Builds the mods with the current state of Bookbinder, to see before a release if something breaks.
+name: Check mods
+
+on:
+  workflow_call:
+    inputs:
+      mods:
+        description: The ids of the mods as a JSON list
+        type: string
+        default: '["stashbook", "pulseline"]'
+
+permissions:
+  contents: read
+
+jobs:
+  mod:
+    name: ${{ matrix.mod }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: ${{ fromJSON(inputs.mods) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: bookbinder
+
+      - uses: actions/checkout@v7
+        with:
+          repository: tinyoverflow/minecraft-mod-${{ matrix.mod }}
+          path: mod
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      # A version that is newer than every real one.
+      - name: Build Bookbinder
+        working-directory: bookbinder
+        run: GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v999.0.0 ./gradlew publishToMavenLocal
+
+      - name: Build the mod with it
+        working-directory: mod
+        run: env -u GITHUB_REF_TYPE -u GITHUB_REF_NAME ./gradlew build -Pbookbinder_version=999.0.0

@@ -1,0 +1,65 @@
+# Opens a pull request in a mod if there is a newer Bookbinder and the mod builds with it.
+# The mod has to allow it: Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests".
+name: Bookbinder update
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Look for a newer version
+        id: version
+        run: |
+          current=$(sed -n 's/^bookbinder_version=//p' gradle.properties)
+          latest=$(git ls-remote --tags --refs https://github.com/tinyoverflow/minecraft-mod-bookbinder.git |
+            sed -nE 's|.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$|\1|p' | sort -V | tail -1)
+          newest=$(printf '%s\n' "$current" "$latest" | sort -V | tail -1)
+          echo "In use: $current, latest: $latest"
+          if [ "$newest" = "$current" ]; then exit 0; fi
+          if [ -n "$(git ls-remote --heads origin "build/bookbinder-$latest")" ]; then echo "There is a branch already."; exit 0; fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.latest
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      # Pull requests of GitHub Actions do not start workflows, so it is checked here.
+      - name: Build with it
+        if: steps.version.outputs.latest
+        run: |
+          sed -i "s/^bookbinder_version=.*/bookbinder_version=$LATEST/" gradle.properties
+          tools/bookbinder.sh
+          ./gradlew build
+        env:
+          LATEST: ${{ steps.version.outputs.latest }}
+
+      - name: Open the pull request
+        if: steps.version.outputs.latest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "build/bookbinder-$LATEST"
+          git commit -m "build: use Bookbinder $LATEST" gradle.properties
+          git push origin "build/bookbinder-$LATEST"
+          gh pr create --title "build: use Bookbinder $LATEST" --body "Builds and passes the unit tests. [What changed in Bookbinder](https://github.com/tinyoverflow/minecraft-mod-bookbinder/compare/v$CURRENT...v$LATEST)"
+        env:
+          CURRENT: ${{ steps.version.outputs.current }}
+          LATEST: ${{ steps.version.outputs.latest }}
+          GH_TOKEN: ${{ github.token }}
