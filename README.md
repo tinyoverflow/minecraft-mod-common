@@ -4,7 +4,7 @@ What [Stashbook](https://github.com/tinyoverflow/minecraft-mod-stashbook), [Puls
 
 | Folder | What it is | How the mods use it |
 | --- | --- | --- |
-| `.github/workflows` | Build, release and updates of Bookbinder | They link to it with `@v1` |
+| `.github/workflows` | Build, release, page on Modrinth and updates of Bookbinder | They link to it with `@v1` |
 | `gradle` | Version, changelog and the page on Modrinth | They load it with the version in `gradle.properties` |
 | `page` | [Standard](page/README.md) for README, title, icons and pictures, and the programs that draw them | By hand |
 | `template` | Everything a new mod starts with | `new-mod.sh` copies it once |
@@ -16,6 +16,7 @@ The repositories are next to each other in one folder, each named like its mod, 
 | File | What it does |
 | --- | --- |
 | `mod.yml` | Builds a mod with every push. For a tag such as `v0.2.0` it also creates the release on GitHub and, if a project is given, on Modrinth. |
+| `page.yml` | Updates the page on Modrinth, without a release, when the README or the pictures change on `main`. |
 | `bookbinder-update.yml` | Looks for a newer Bookbinder and opens a pull request if the mod builds with it. |
 | `check-mods.yml` | Builds the mods with the current state of Bookbinder, to notice before its release what breaks. A new mod has to be added to the list in it. |
 

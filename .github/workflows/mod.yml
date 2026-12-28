@@ -1,4 +1,5 @@
 # Builds a mod, and releases it on GitHub and Modrinth when a tag such as v0.2.0 or v1.0.0-RC is pushed.
+# The page on Modrinth has its own workflow, page.yml.
 # Mods call it from their own workflow, see template/.github/workflows/build.yml.
 name: Mod
 
@@ -19,7 +20,7 @@ on:
         default: ""
     secrets:
       MODRINTH_TOKEN:
-        description: Needs "Create versions" and "Write projects"
+        description: Needs "Create versions"
         required: false
 
 permissions:
@@ -117,7 +118,7 @@ jobs:
         run: |
           mkdir -p ~/.m2/repository
           cp -r release/libraries/. ~/.m2/repository/
-          ./gradlew modrinth modrinthSyncBody modrinthSyncPage --no-configuration-cache -PbuiltJar="$(ls release/jars/*.jar)" -x assemble
+          ./gradlew modrinth --no-configuration-cache -PbuiltJar="$(ls release/jars/*.jar)" -x assemble
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           MODRINTH_PROJECT_ID: ${{ inputs.modrinth-project }}

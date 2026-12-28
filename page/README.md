@@ -55,6 +55,7 @@ Shader packs and other mods never go into the repository.
 - At the top is `title.png`. Below the first paragraph is the thumbnail of the tutorial with a link to it, or the most important screenshot as long as there is no video.
 - Pictures have complete addresses (`https://raw.githubusercontent.com/…/main/gallery/…`), because Modrinth shows the same text. They also have a description for people who do not see them.
 - Sections about one topic come after *How it works*, each with its pictures.
+- The page on Modrinth follows `main` right away, also without a release. Describe new features only when they are released.
 - Modrinth stops at `<!-- modrinth:end -->`. What only developers need comes after it.
 - As long as a mod is not released, a note says so. If there is nothing to play yet, the page only promises what is decided.
 - Write for players: short sentences, no technical terms, no promises that the mod does not keep.

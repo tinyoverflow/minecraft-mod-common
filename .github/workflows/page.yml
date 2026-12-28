@@ -1,0 +1,48 @@
+# Updates the page of a mod on Modrinth: text, summary, links, icon and gallery. Releases nothing.
+# Mods call it from their own workflow, see template/.github/workflows/page.yml.
+name: Page
+
+on:
+  workflow_call:
+    inputs:
+      modrinth-project:
+        description: The project on Modrinth, empty to do nothing
+        type: string
+        default: ""
+    secrets:
+      MODRINTH_TOKEN:
+        description: Needs "Write projects"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    if: inputs.modrinth-project != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Two at once would upload the same pictures twice.
+    concurrency: modrinth-page
+    steps:
+      # The version comes from the tags.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: gradle
+
+      # Gradle needs it even if it only updates the page.
+      - name: Build Bookbinder
+        if: hashFiles('tools/bookbinder.sh') != ''
+        run: tools/bookbinder.sh
+
+      - name: Update the page on Modrinth
+        run: ./gradlew modrinthSyncBody modrinthSyncPage --no-configuration-cache
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ inputs.modrinth-project }}
