@@ -1,11 +1,11 @@
-[![NAME: watch the tutorial on YouTube](https://raw.githubusercontent.com/tinyoverflow/minecraft-mod-ID/main/gallery/video.jpg)](https://youtu.be/VIDEO)
+<img src="https://raw.githubusercontent.com/tinyoverflow/minecraft-mod-ID/main/gallery/title.png" alt="NAME" width="100%">
 
 **Question of the player?** What NAME does about it, in one or two sentences.
 
 > [!NOTE]
 > NAME is not released yet.
 
-![What the most important picture shows](https://raw.githubusercontent.com/tinyoverflow/minecraft-mod-ID/main/gallery/PICTURE.png)
+[![NAME: watch the tutorial on YouTube](https://raw.githubusercontent.com/tinyoverflow/minecraft-mod-ID/main/gallery/video.jpg)](https://youtu.be/VIDEO)
 
 It runs entirely on your client. The server needs nothing installed, so it works in singleplayer, on vanilla servers and on large networks alike.
 
