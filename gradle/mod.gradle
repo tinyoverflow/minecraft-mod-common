@@ -83,7 +83,9 @@ modrinth {
     // 0.x and versions like 1.0.0-RC or 1.0.0-rc.2 are betas.
     versionType = project.version ==~ /(?i)0\..*|.*-rc[.\d]*/ ? "beta" : "release"
     changelog = provider { writeChangelog() }
-    uploadFile.set(tasks.named("jar"))
+    // GitHub releases the file it has built and checked before, instead of building it again: -PbuiltJar=<file>
+    def builtJar = providers.gradleProperty("builtJar")
+    uploadFile.set(builtJar.present ? file(builtJar.get()) : tasks.named("jar"))
     gameVersions.add(providers.gradleProperty("minecraft_version"))
     loaders.add("fabric")
     environment = "client_only"

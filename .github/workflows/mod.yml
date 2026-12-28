@@ -60,6 +60,24 @@ jobs:
             !build/libs/*-sources.jar
           if-no-files-found: error
 
+      # The other job runs on a new machine. It gets what was built and checked here, so nothing is built twice.
+      - name: Prepare release
+        if: github.ref_type == 'tag'
+        run: |
+          ./gradlew changelog
+          mkdir -p release/jars release/libraries
+          find build/libs -name '*.jar' ! -name '*-sources.jar' -exec cp {} release/jars/ \;
+          cp build/changelog.md release/
+          # Gradle needs Bookbinder even if it only uploads.
+          if [ -d ~/.m2/repository/me ]; then cp -r ~/.m2/repository/me release/libraries/; fi
+
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
   publish:
     if: github.ref_type == 'tag'
     needs: build
@@ -78,28 +96,28 @@ jobs:
           java-version: 25
           cache: gradle
 
-      - name: Build Bookbinder
-        if: hashFiles('tools/bookbinder.sh') != ''
-        run: tools/bookbinder.sh
-
-      - name: Build
-        run: ./gradlew build changelog
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
 
       # Can run again after a failure, the release may exist already.
       - name: Create GitHub release
         run: |
-          rm -f build/libs/*-sources.jar
           prerelease=false
           case "$GITHUB_REF_NAME" in v0.*|*-*) prerelease=true ;; esac
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file build/changelog.md --prerelease=$prerelease
-          gh release upload "$GITHUB_REF_NAME" build/libs/*.jar --clobber
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release/changelog.md --prerelease=$prerelease
+          gh release upload "$GITHUB_REF_NAME" release/jars/*.jar --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
       - name: Publish to Modrinth
         if: inputs.modrinth-project != ''
-        run: ./gradlew modrinth modrinthSyncBody modrinthSyncPage --no-configuration-cache
+        run: |
+          mkdir -p ~/.m2/repository
+          cp -r release/libraries/. ~/.m2/repository/
+          ./gradlew modrinth modrinthSyncBody modrinthSyncPage --no-configuration-cache -PbuiltJar="$(ls release/jars/*.jar)" -x assemble
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           MODRINTH_PROJECT_ID: ${{ inputs.modrinth-project }}
