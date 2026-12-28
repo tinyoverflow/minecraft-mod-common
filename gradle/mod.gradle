@@ -97,6 +97,24 @@ modrinth {
     dependencies { required.project("fabric-api") }
 }
 
+// The release can run again after a failure. Modrinth would take the same version twice.
+tasks.named("modrinth") {
+    notCompatibleWithConfigurationCache("Uses the script while it runs.")
+    onlyIf("the version is not on Modrinth yet") {
+        def token = System.getenv("MODRINTH_TOKEN")
+        def id = System.getenv("MODRINTH_PROJECT_ID")
+        if (project.hasProperty("modrinthDebug") || !token || !id) return true
+        def api = project.findProperty("modrinthApi") ?: "https://api.modrinth.com/v2"
+        def request = HttpRequest.newBuilder(URI.create("$api/project/$id/version"))
+            .header("Authorization", token).header("User-Agent", "minecraft-mod-common").build()
+        def response = HttpClient.newHttpClient().send(request, BodyHandlers.ofString())
+        if (response.statusCode() != 200) throw new GradleException("Modrinth: GET ${request.uri().path} -> ${response.statusCode()} ${response.body()}")
+        def exists = new JsonSlurper().parseText(response.body()).any { it.version_number == project.version.toString() }
+        if (exists) logger.lifecycle("Version ${project.version} is on Modrinth already.")
+        !exists
+    }
+}
+
 /**
  * Updates summary, links, icon and gallery of the Modrinth page, which the Modrinth plugin cannot do.
  * The summary is the first paragraph of the README. The folder gallery decides about the pictures: those that are only on the page are deleted there.
@@ -122,8 +140,8 @@ tasks.register("modrinthSyncPage") {
              meta: [title: entry.title, description: entry.description, featured: entry.featured ?: false, ordering: index]]
         }
 
-        // Modrinth shows the summary as plain text and allows 256 characters at most.
-        def summary = file("README.md").getText("UTF-8").split(/\n\s*\n/)*.trim().find { it && !(it =~ /^[<#!]/) }
+        // Modrinth shows the summary as plain text and allows 256 characters at most. Pictures, also with a link, are not the summary.
+        def summary = file("README.md").getText("UTF-8").split(/\n\s*\n/)*.trim().find { it && !(it =~ /^([<#!]|\[!\[)/) }
             ?.replace("**", "")?.replaceAll(/\s+/, " ")
         if (!summary || summary.length() > 256) throw new GradleException("First paragraph of README.md must have 1 to 256 characters: $summary")
 
