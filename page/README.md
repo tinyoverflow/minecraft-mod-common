@@ -9,6 +9,7 @@ Everything is in the folder `gallery` of the mod.
 | File | What it is | How it is made |
 | --- | --- | --- |
 | `title.png` | A scene from the game that fades out at the bottom, the icon and the name in letters of the mod's color | `GenerateTitle.java` in this folder |
+| `video.jpg` | The thumbnail of the tutorial on YouTube, 1920x1080. With a link to the video it replaces the title at the top of the README | by hand |
 | `icon.png` or `icon.gif` | The icon for Modrinth: the book on paper, 480x480, at most 256 KiB. Animated or not | `GenerateIcon.java` in this folder |
 | `*.png`, `*.jpg` | Screenshots, 2560x1440 at GUI scale 5, light design, in English. JPG if they mostly show the world, because Modrinth takes 5 MiB at most | a test called `GalleryGameTest` |
 | `gallery.json` | Order, titles and descriptions of the screenshots on Modrinth. One of them has `"featured": true` | by hand |
@@ -51,6 +52,7 @@ Shader packs and other mods never go into the repository.
 [TEMPLATE.md](TEMPLATE.md) has the sections in their order. Leave out what a mod does not need, but do not move or rename sections.
 
 - The first paragraph is a **question in bold** that the player has, and what the mod does about it. Modrinth shows it as the summary, so it has at most 256 characters.
+- At the top is the thumbnail of the tutorial with a link to it, or `title.png` as long as there is no video.
 - Pictures have complete addresses (`https://raw.githubusercontent.com/…/main/gallery/…`), because Modrinth shows the same text. They also have a description for people who do not see them.
 - Sections about one topic come after *How it works*, each with its pictures.
 - Modrinth stops at `<!-- modrinth:end -->`. What only developers need comes after it.

@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/tinyoverflow/minecraft-mod-ID/main/gallery/title.png" alt="NAME" width="100%">
+[![NAME: watch the tutorial on YouTube](https://raw.githubusercontent.com/tinyoverflow/minecraft-mod-ID/main/gallery/video.jpg)](https://youtu.be/VIDEO)
 
 **Question of the player?** What NAME does about it, in one or two sentences.
 
