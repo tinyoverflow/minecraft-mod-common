@@ -22,6 +22,8 @@ The repositories are next to each other in one folder, each named like its mod, 
 
 A mod that releases on Modrinth needs the variable `MODRINTH_PROJECT_ID` and the secret `MODRINTH_TOKEN` with "Create versions" and "Write projects". For the updates it has to allow GitHub Actions to create pull requests.
 
+Players are told about new releases on GitHub, see "Settings" in the README of Bookbinder. For that a mod returns an `UpdateSource` in its `BookbinderMod`, with its repository and the id of its project on Modrinth.
+
 ## A new mod
 
 ```sh
