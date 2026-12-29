@@ -10,7 +10,7 @@ Everything is in the folder `gallery` of the mod.
 | --- | --- | --- |
 | `title.png` | A scene from the game that fades out at the bottom, the icon and the name in letters of the mod's color | `GenerateTitle.java` in this folder |
 | `video.jpg` | The thumbnail of the tutorial on YouTube, 1920x1080, with a play button. In the README it links to the video | `play-button.sh` in this folder |
-| `icon.png` or `icon.gif` | The icon for Modrinth: the book on paper, 480x480, at most 256 KiB. Animated or not | `GenerateIcon.java` in this folder |
+| `icon.png` or `icon.gif` | The icon for Modrinth: the book on paper, 480x480, at most 256 KiB. Animated or not | `GenerateIcon.java` in this folder, and `animate.sh` for the GIF |
 | `*.png`, `*.jpg` | Screenshots, 2560x1440 at GUI scale 5, light design, in English. JPG if they mostly show the world, because Modrinth takes 5 MiB at most | a test called `GalleryGameTest` |
 | `gallery.json` | Order, titles and descriptions of the screenshots on Modrinth. One of them has `"featured": true` | by hand |
 
